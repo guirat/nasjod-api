@@ -45,8 +45,8 @@ def test_q01_baseline_query_count(api_client):
         )
         IqamaTime.objects.create(
             masjid=masjid,
-            prayer_time="05:30",
-            prayer="Fajr"
+            date=friday,
+            fajr_iqama=30
         )
         PrayerTime.objects.create(
             date=friday,
@@ -92,8 +92,8 @@ def test_q01_query_count_should_be_constant(api_client):
         )
         IqamaTime.objects.create(
             masjid=masjid,
-            prayer_time="05:30",
-            prayer="Fajr"
+            date=friday,
+            fajr_iqama=30
         )
         PrayerTime.objects.create(
             date=friday,
