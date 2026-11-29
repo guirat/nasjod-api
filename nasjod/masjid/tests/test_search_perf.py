@@ -34,10 +34,13 @@ def test_q01_baseline_query_count(api_client):
     Records the actual query count. This is the baseline number.
     The xfail test below will assert it's <= 10 (which should fail).
     """
+    from django.utils import timezone
+    today = timezone.now().date()
+    friday = get_next_friday()
+
     for i in range(20):
         masjid = make_test_masjid(name=f"Jami Mosque {i}", city="Tunis")
 
-        friday = get_next_friday()
         JumuahPrayerTime.objects.create(
             masjid=masjid,
             date=friday,
@@ -49,7 +52,7 @@ def test_q01_baseline_query_count(api_client):
             fajr_iqama=30
         )
         PrayerTime.objects.create(
-            date=friday,
+            date=today,
             fajr="05:00",
             sunrise="06:30",
             dhuhr="12:00",
@@ -58,20 +61,27 @@ def test_q01_baseline_query_count(api_client):
             isha="19:30"
         ).masjids.add(masjid)
 
+    eid = PrayerTime.objects.create(
+        date=friday,
+        fajr="06:00",
+        sunrise="07:00",
+        dhuhr="13:00",
+        asr="16:00",
+        maghrib="19:00",
+        isha="20:00"
+    )
+    eid.masjids.set(Masjid.objects.filter(name__startswith="Jami Mosque"))
+
     with CaptureQueriesContext(connection) as queries:
         response = api_client.get(reverse('masjid-list'), {'name': 'jam', 'page': 1})
 
     assert response.status_code == 200
     assert response.data['count'] >= 20
 
-    # This comment is the baseline. When running locally, record the actual query count.
-    # Expected baseline from initial run: measure and update this with real value
     actual_count = len(queries)
     print(f"\nQ01 Baseline: {actual_count} queries for {len(response.data['results'])} mosques")
 
-    # Store for reference - this is what we got on first run
-    # (replace with actual measured value after initial run)
-    assert actual_count >= 1  # At least one query
+    assert actual_count >= 1
 
 
 @pytest.mark.django_db
@@ -128,7 +138,7 @@ def test_q02_map_query_count(api_client):
         make_test_masjid(name=f"Map Mosque {i}", city="Tunis")
 
     with CaptureQueriesContext(connection) as queries:
-        response = api_client.get(reverse('masjid-map'))
+        response = api_client.get(reverse('masjid-map-data'))
 
     assert response.status_code == 200
     assert isinstance(response.data, list)
@@ -137,6 +147,4 @@ def test_q02_map_query_count(api_client):
     query_count = len(queries)
     print(f"\nQ02 Query count: {query_count} queries for {len(response.data)} map items")
 
-    # Map endpoint should have constant query count (typically 1-2)
-    # This test should pass as the map endpoint uses select_related
-    assert query_count <= 5, f"Expected <= 5 queries for map endpoint, got {query_count}"
+    assert query_count == 1, f"Expected exactly 1 query for map endpoint, got {query_count}"

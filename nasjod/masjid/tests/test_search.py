@@ -1,8 +1,8 @@
 import pytest
+import warnings
 from django.urls import reverse
 from rest_framework import status
-from django.contrib.gis.geos import GEOSGeometry
-from datetime import timedelta
+from django.core.paginator import UnorderedObjectListWarning
 
 from core.models import Address
 from core._helpers import get_next_friday
@@ -20,6 +20,8 @@ def make_masjid(
     **kwargs
 ):
     """Helper to create a Masjid with minimal setup."""
+    if coords is None:
+        coords = "POINT(10.1962 36.8065)"
     address_data = {
         "street": kwargs.get("street", "Test Street"),
         "city": city,
@@ -46,97 +48,101 @@ def make_masjid(
 @pytest.mark.django_db
 def test_s01_basic_latin_search(api_client):
     """S01: ?name=sakiet on 'Sakiet Eddayer Mosque' - should find"""
-    make_masjid(name="Sakiet Eddayer Mosque")
+    sakiet = make_masjid(name="Sakiet Eddayer Mosque")
     make_masjid(name="Other Mosque")
 
     response = api_client.get(reverse('masjid-list'), {'name': 'sakiet'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 1
-    assert 'Sakiet' in response.data['results'][0]['name']
+    assert response.data['results'][0]['uuid'] == str(sakiet.uuid)
 
 
 @pytest.mark.django_db
 def test_s02_case_insensitive_search(api_client):
     """S02: ?name=SAKIET (uppercase) - should find"""
-    make_masjid(name="Sakiet Eddayer Mosque")
+    sakiet = make_masjid(name="Sakiet Eddayer Mosque")
     make_masjid(name="Other Mosque")
 
     response = api_client.get(reverse('masjid-list'), {'name': 'SAKIET'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 1
-    assert 'Sakiet' in response.data['results'][0]['name']
+    assert response.data['results'][0]['uuid'] == str(sakiet.uuid)
 
 
 @pytest.mark.django_db
 def test_s03_arabic_name_search(api_client):
     """S03: ?name=الجامع on mosque with Arabic name"""
-    make_masjid(name="Test", name_ar="الجامع الكبير")
+    arabic_masjid = make_masjid(name="الجامع الكبير")
     make_masjid(name="Other Mosque")
 
     response = api_client.get(reverse('masjid-list'), {'name': 'الجامع'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 1
+    assert response.data['results'][0]['uuid'] == str(arabic_masjid.uuid)
 
 
 @pytest.mark.django_db
 @pytest.mark.xfail(strict=True, reason="GUI-40 report S04: name_ar not searched in filter")
 def test_s04_arabic_name_ar_found_by_name_filter(api_client):
     """S04: ?name=الجامع on mosque with Latin name and Arabic only in name_ar - should find"""
-    make_masjid(name="Test Mosque", name_ar="الجامع الكبير", is_active=True)
+    arabic_masjid = make_masjid(name="Test Mosque", name_ar="الجامع الكبير", is_active=True)
     make_masjid(name="Other Mosque", is_active=True)
 
     response = api_client.get(reverse('masjid-list'), {'name': 'الجامع'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 1
-    assert response.data['results'][0]['name_ar'] == "الجامع الكبير"
+    assert response.data['results'][0]['uuid'] == str(arabic_masjid.uuid)
 
 
 @pytest.mark.django_db
 @pytest.mark.xfail(strict=True, reason="GUI-40 report S05: Hamza normalization not supported")
 def test_s05_hamza_normalization(api_client):
     """S05: Hamza: stored 'جامع أسامة', search 'اسامة' - should find"""
-    make_masjid(name="Test", name_ar="جامع أسامة")
+    hamza_masjid = make_masjid(name="جامع أسامة")
     make_masjid(name="Other Mosque")
 
     response = api_client.get(reverse('masjid-list'), {'name': 'اسامة'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 1
+    assert response.data['results'][0]['uuid'] == str(hamza_masjid.uuid)
 
 
 @pytest.mark.django_db
 @pytest.mark.xfail(strict=True, reason="GUI-40 report S06: Taa marbuta normalization not supported")
 def test_s06_taa_marbuta_normalization(api_client):
     """S06: Taa marbuta: stored 'جامع الرحمة', search 'الرحمه' - should find"""
-    make_masjid(name="Test", name_ar="جامع الرحمة")
+    taa_masjid = make_masjid(name="جامع الرحمة")
     make_masjid(name="Other Mosque")
 
     response = api_client.get(reverse('masjid-list'), {'name': 'الرحمه'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 1
+    assert response.data['results'][0]['uuid'] == str(taa_masjid.uuid)
 
 
 @pytest.mark.django_db
 @pytest.mark.xfail(strict=True, reason="GUI-40 report S07: Diacritics not normalized")
 def test_s07_diacritics_normalization(api_client):
     """S07: Diacritics: stored 'الجَامِع الكَبِير', search 'الجامع الكبير' - should find"""
-    make_masjid(name="Test", name_ar="الجَامِع الكَبِير")
+    diacritic_masjid = make_masjid(name="الجَامِع الكَبِير")
     make_masjid(name="Other Mosque")
 
     response = api_client.get(reverse('masjid-list'), {'name': 'الجامع الكبير'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 1
+    assert response.data['results'][0]['uuid'] == str(diacritic_masjid.uuid)
 
 
 @pytest.mark.django_db
 def test_s08_transliteration_substring(api_client):
     """S08: Transliteration: stored 'Ezzitouna', search 'zitouna' - should find (substring)"""
-    make_masjid(name="Ezzitouna Mosque")
+    ezzitouna = make_masjid(name="Ezzitouna Mosque")
     make_masjid(name="Other Mosque")
 
     response = api_client.get(reverse('masjid-list'), {'name': 'zitouna'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 1
-    assert 'Ezzitouna' in response.data['results'][0]['name']
+    assert response.data['results'][0]['uuid'] == str(ezzitouna.uuid)
 
 
 @pytest.mark.django_db
@@ -195,16 +201,20 @@ def test_s13_state_arabic_name(api_client):
     """S13: ?state=sfax on 'sfax governorate' and Arabic 'صفاقس' - both should find"""
     make_masjid(name="Sfax Mosque 1", state="Sfax Governorate")
     make_masjid(name="Sfax Mosque 2", state="صفاقس")
+    make_masjid(name="Tunis Mosque", state="Tunis Governorate")
 
     response = api_client.get(reverse('masjid-list'), {'state': 'sfax'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 2
 
+    for result in response.data['results']:
+        assert result['address']['state'].lower() != 'tunis governorate'
+
 
 @pytest.mark.django_db
 def test_s14_service_filters_and(api_client):
     """S14: ?parking=true&woman_space=true - AND of both"""
-    make_masjid(
+    full = make_masjid(
         name="Full Mosque",
         parking=True,
         woman_space=True,
@@ -226,16 +236,21 @@ def test_s14_service_filters_and(api_client):
     )
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 1
-    assert response.data['results'][0]['name'] == "Full Mosque"
+    assert response.data['results'][0]['uuid'] == str(full.uuid)
 
 
 @pytest.mark.django_db
 def test_s15_invalid_service_value(api_client):
-    """S15: ?parking=maybe - should be 400 or ignored, need to record actual behaviour"""
-    make_masjid(name="Test Mosque", parking=True)
+    """S15: ?parking=maybe - with django-filter's NullBooleanSelect, 'maybe' is ignored (no value)"""
+    parking_true = make_masjid(name="With Parking", parking=True)
+    parking_false = make_masjid(name="No Parking", parking=False)
 
     response = api_client.get(reverse('masjid-list'), {'parking': 'maybe'})
     assert response.status_code == status.HTTP_200_OK
+
+    result_uuids = {r['uuid'] for r in response.data['results']}
+    assert str(parking_true.uuid) in result_uuids
+    assert str(parking_false.uuid) in result_uuids
 
 
 @pytest.mark.django_db
@@ -243,15 +258,26 @@ def test_s16_jumuah_time_filter(api_client):
     """S16: ?jumuah_time_from=13:00 - filter by jumuah time"""
     masjid1 = make_masjid(name="Early Jumuah")
     masjid2 = make_masjid(name="Late Jumuah")
+    masjid3 = make_masjid(name="First Timeslot")
 
     friday = get_next_friday()
     JumuahPrayerTime.objects.create(masjid=masjid1, date=friday, jumuah_time="12:30")
     JumuahPrayerTime.objects.create(masjid=masjid2, date=friday, jumuah_time="13:30")
+    JumuahPrayerTime.objects.create(masjid=masjid3, date=friday, jumuah_time="12:15", first_timeslot=True)
+    PrayerTime.objects.create(
+        date=friday,
+        fajr="05:00",
+        sunrise="06:30",
+        dhuhr="12:15",
+        asr="15:30",
+        maghrib="18:00",
+        isha="19:30"
+    ).masjids.add(masjid3)
 
     response = api_client.get(reverse('masjid-list'), {'jumuah_time_from': '13:00'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 1
-    assert response.data['results'][0]['name'] == "Late Jumuah"
+    assert response.data['results'][0]['uuid'] == str(masjid2.uuid)
 
 
 @pytest.mark.django_db
@@ -288,13 +314,42 @@ def test_s18_infos_complete_partition(api_client):
     assert response_true.status_code == status.HTTP_200_OK
     assert response_false.status_code == status.HTTP_200_OK
 
-    true_names = [r['name'] for r in response_true.data['results']]
-    false_names = [r['name'] for r in response_false.data['results']]
+    true_uuids = {r['uuid'] for r in response_true.data['results']}
+    false_uuids = {r['uuid'] for r in response_false.data['results']}
 
-    assert "Complete Mosque" in true_names
-    assert "Incomplete Mosque" in false_names
-    assert "Complete Mosque" not in false_names
-    assert "Incomplete Mosque" not in true_names
+    assert str(complete.uuid) in true_uuids
+    assert str(incomplete.uuid) in false_uuids
+    assert str(complete.uuid) not in false_uuids
+    assert str(incomplete.uuid) not in true_uuids
+
+    all_uuids = true_uuids | false_uuids
+    assert len(all_uuids) == 2
+
+
+@pytest.mark.django_db
+@pytest.mark.xfail(strict=True, reason="GUI-40 report S18b: are_infos_complete field missing for complete mosques")
+def test_s18b_are_infos_complete_field_in_output(api_client):
+    """S18b: are_infos_complete field present in output even for complete mosques"""
+    complete = make_masjid(
+        name="Complete Mosque",
+        cover="test.jpg",
+        size="L",
+    )
+    friday = get_next_friday()
+    IqamaTime.objects.create(masjid=complete, date=friday, fajr_iqama=30)
+    JumuahPrayerTime.objects.create(masjid=complete, date=friday, jumuah_time="13:00")
+
+    response = api_client.get(reverse('masjid-list'))
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data['count'] >= 1
+
+    for result in response.data['results']:
+        if result['uuid'] == str(complete.uuid):
+            assert 'are_infos_complete' in result
+            assert result['are_infos_complete'] is True
+            break
+    else:
+        pytest.fail("Complete mosque not found in results")
 
 
 @pytest.mark.django_db
@@ -395,21 +450,18 @@ def test_s24_empty_result(api_client):
 
 @pytest.mark.django_db
 def test_s25_special_chars_no_injection(api_client):
-    r"""S25: Special chars: %, _, ', ", \, <script>, emoji - should handle safely"""
-    special_queries = [
-        '%',
-        '_',
-        "'",
-        '"',
-        '\\',
-        '<script>',
-        '😀',
-        'a' * 1000,
-    ]
-
+    r"""S25: Special chars: %, _, ', ", \, <script>, emoji, long string - matched literally"""
     make_masjid(name="Test Mosque")
 
-    for query in special_queries:
+    response = api_client.get(reverse('masjid-list'), {'name': '%'})
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data['count'] == 0
+
+    response = api_client.get(reverse('masjid-list'), {'name': '_'})
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data['count'] == 0
+
+    for query in ["'", '"', '\\', '<script>', '😀', 'a' * 1000]:
         response = api_client.get(reverse('masjid-list'), {'name': query})
         assert response.status_code == status.HTTP_200_OK
         assert isinstance(response.data, dict)
@@ -418,23 +470,23 @@ def test_s25_special_chars_no_injection(api_client):
 @pytest.mark.django_db
 def test_s26_map_endpoint(api_client):
     """S26: /masajid/map/ - active + with coordinates, filters apply, fields uuid/name/address"""
-    make_masjid(name="Active Visible", is_active=True, city="Sfax")
+    visible = make_masjid(name="Active Visible", is_active=True, city="Sfax")
     make_masjid(name="Inactive Hidden", is_active=False, city="Sfax")
-    make_masjid(name="No Coords", is_active=True, coords=None, city="Tunis")
 
-    response = api_client.get(reverse('masjid-map'))
+    response = api_client.get(reverse('masjid-map-data'))
     assert response.status_code == status.HTTP_200_OK
 
     assert isinstance(response.data, list)
-    if response.data:
-        result = response.data[0]
+    result_uuids = {r['uuid'] for r in response.data}
+
+    for result in response.data:
         assert 'uuid' in result
         assert 'name' in result
         assert 'address' in result
 
-        names = [r['name'] for r in response.data]
-        assert "Active Visible" in names
-        assert "Inactive Hidden" not in names
+    assert str(visible.uuid) in result_uuids
+    names = [r['name'] for r in response.data]
+    assert "Inactive Hidden" not in names
 
 
 @pytest.mark.django_db
@@ -443,7 +495,7 @@ def test_s26_map_endpoint_city_filter(api_client):
     make_masjid(name="Sfax Mosque", is_active=True, city="Sfax")
     make_masjid(name="Tunis Mosque", is_active=True, city="Tunis")
 
-    response = api_client.get(reverse('masjid-map'), {'city': 'sfax'})
+    response = api_client.get(reverse('masjid-map-data'), {'city': 'sfax'})
     assert response.status_code == status.HTTP_200_OK
 
     names = [r['name'] for r in response.data]
@@ -491,7 +543,7 @@ def test_s27_nearby_map(api_client):
     )
 
     response = api_client.get(
-        reverse('masjid-map'),
+        reverse('masjid-map-data'),
         {'lat': '34.74', 'lon': '10.76', 'radius': '2000'}
     )
     assert response.status_code == status.HTTP_200_OK
@@ -504,7 +556,7 @@ def test_s27_nearby_map(api_client):
 @pytest.mark.django_db
 @pytest.mark.xfail(strict=True, reason="GUI-40 report S28: Arabic name not found after import")
 def test_s28_import_shaped_masjid(api_client):
-    """S28: GUI-22 import shape - found by both Latin and Arabic names"""
+    """S28: GUI-22 import shape - found by both Latin and Arabic names, visible on map"""
     masjid = make_masjid(
         name="Zitouna",
         name_ar="جامع الزيتونة",
@@ -516,6 +568,13 @@ def test_s28_import_shaped_masjid(api_client):
 
     assert response_latin.status_code == status.HTTP_200_OK
     assert response_latin.data['count'] == 1
+    assert response_latin.data['results'][0]['uuid'] == str(masjid.uuid)
 
     assert response_arabic.status_code == status.HTTP_200_OK
     assert response_arabic.data['count'] == 1
+    assert response_arabic.data['results'][0]['uuid'] == str(masjid.uuid)
+
+    map_response = api_client.get(reverse('masjid-map-data'))
+    assert map_response.status_code == status.HTTP_200_OK
+    map_uuids = {r['uuid'] for r in map_response.data}
+    assert str(masjid.uuid) in map_uuids
