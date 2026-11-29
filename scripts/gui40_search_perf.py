@@ -114,8 +114,8 @@ def seed_mosques(count=5000):
         if is_active and i % 2 == 0:
             IqamaTime.objects.create(
                 masjid=masjid,
-                prayer_time="05:30",
-                prayer="Fajr"
+                date=friday,
+                fajr_iqama=30
             )
             JumuahPrayerTime.objects.create(
                 masjid=masjid,

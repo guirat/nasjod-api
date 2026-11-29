@@ -273,14 +273,14 @@ def test_s18_infos_complete_partition(api_client):
         cover="test.jpg",
         size="L",
     )
-    IqamaTime.objects.create(masjid=complete, prayer_time="05:30", prayer="Fajr")
+    IqamaTime.objects.create(masjid=complete, date=friday, fajr_iqama=30)
     JumuahPrayerTime.objects.create(masjid=complete, date=friday, jumuah_time="13:00")
 
     incomplete = make_masjid(
         name="Incomplete Mosque",
         cover=None,
     )
-    IqamaTime.objects.create(masjid=incomplete, prayer_time="05:30", prayer="Fajr")
+    IqamaTime.objects.create(masjid=incomplete, date=friday, fajr_iqama=30)
 
     response_true = api_client.get(reverse('masjid-list'), {'are_infos_complete': 'true'})
     response_false = api_client.get(reverse('masjid-list'), {'are_infos_complete': 'false'})
