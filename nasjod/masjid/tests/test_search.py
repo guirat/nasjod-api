@@ -395,7 +395,7 @@ def test_s24_empty_result(api_client):
 
 @pytest.mark.django_db
 def test_s25_special_chars_no_injection(api_client):
-    """S25: Special chars: %, _, ', ", \, <script>, emoji - should handle safely"""
+    r"""S25: Special chars: %, _, ', ", \, <script>, emoji - should handle safely"""
     special_queries = [
         '%',
         '_',
