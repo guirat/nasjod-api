@@ -199,16 +199,18 @@ def test_s12_city_filter(api_client):
 @pytest.mark.xfail(strict=True, reason="GUI-40 report S13: Arabic state/governorate not found")
 def test_s13_state_arabic_name(api_client):
     """S13: ?state=sfax on 'sfax governorate' and Arabic 'صفاقس' - both should find"""
-    make_masjid(name="Sfax Mosque 1", state="Sfax Governorate")
-    make_masjid(name="Sfax Mosque 2", state="صفاقس")
-    make_masjid(name="Tunis Mosque", state="Tunis Governorate")
+    sfax1 = make_masjid(name="Sfax Mosque 1", state="Sfax Governorate")
+    sfax2 = make_masjid(name="Sfax Mosque 2", state="صفاقس")
+    tunis = make_masjid(name="Tunis Mosque", state="Tunis Governorate")
 
     response = api_client.get(reverse('masjid-list'), {'state': 'sfax'})
     assert response.status_code == status.HTTP_200_OK
     assert response.data['count'] == 2
 
-    for result in response.data['results']:
-        assert result['address']['state'].lower() != 'tunis governorate'
+    result_uuids = {r['uuid'] for r in response.data['results']}
+    assert str(sfax1.uuid) in result_uuids
+    assert str(sfax2.uuid) in result_uuids
+    assert str(tunis.uuid) not in result_uuids
 
 
 @pytest.mark.django_db
@@ -404,9 +406,8 @@ def test_s21_ordering_by_name(api_client):
 
 
 @pytest.mark.django_db
-@pytest.mark.xfail(strict=True, reason="GUI-40 report S22: No default ordering causes pagination instability")
-def test_s22_pagination_stability(api_client):
-    """S22: 45 mosques, pages 1..3 have no duplicate and no gap"""
+def test_s22_pagination_no_gaps(api_client):
+    """S22: 45 mosques, pages 1..3 have no duplicate and no gap, union = all"""
     for i in range(45):
         make_masjid(name=f"Mosque {i:03d}")
 
@@ -425,7 +426,29 @@ def test_s22_pagination_stability(api_client):
     assert len(ids_p1 & ids_p2) == 0, "Page 1 and 2 have overlap"
     assert len(ids_p2 & ids_p3) == 0, "Page 2 and 3 have overlap"
 
+    all_uuids = ids_p1 | ids_p2 | ids_p3
+    assert len(all_uuids) == 45, "Union of pages should cover all 45 mosques"
     assert page1.data['count'] == 45
+
+
+@pytest.mark.django_db
+@pytest.mark.xfail(strict=True, reason="GUI-40 report S22: No default ordering causes UnorderedObjectListWarning")
+def test_s22_unordered_warning(api_client):
+    """S22: Request page 1 without default ordering should trigger UnorderedObjectListWarning"""
+    for i in range(45):
+        make_masjid(name=f"Mosque {i:03d}")
+
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        response = api_client.get(reverse('masjid-list'), {'page': 1})
+
+    assert response.status_code == status.HTTP_200_OK
+
+    unordered_warnings = [
+        warning for warning in w
+        if issubclass(warning.category, UnorderedObjectListWarning)
+    ]
+    assert len(unordered_warnings) > 0, "Expected UnorderedObjectListWarning when paginating without default ordering"
 
 
 @pytest.mark.django_db

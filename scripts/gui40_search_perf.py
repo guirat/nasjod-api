@@ -21,9 +21,7 @@ import os
 import sys
 import django
 import statistics
-import json
 import time
-from datetime import datetime
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "nasjod.settings")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'nasjod'))
@@ -204,9 +202,9 @@ def measure_query_performance():
                 url = reverse('masjid-list')
 
             with CaptureQueriesContext(connection) as queries:
-                start_time = datetime.now()
+                start_time = time.perf_counter()
                 response = client.get(url, params)
-                elapsed = (datetime.now() - start_time).total_seconds()
+                elapsed = time.perf_counter() - start_time
 
             if response.status_code == 200:
                 times.append(elapsed)
@@ -239,8 +237,7 @@ def measure_map_payload():
     response = client.get(reverse('masjid-map-data'))
 
     if response.status_code == 200:
-        payload_json = json.dumps(response.data, default=str)
-        payload_kb = len(payload_json.encode('utf-8')) / 1024
+        payload_kb = len(response.content) / 1024
         print(f"\nMap payload size: {payload_kb:.2f} KB for {len(response.data)} mosques")
         return payload_kb
     return 0
