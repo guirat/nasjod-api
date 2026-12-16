@@ -8,20 +8,30 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            'id', 'identifier', 'username', 'email', 'sex', 'birth_date', 'first_name', 
-            'last_name', 'phone_number','created_at', 'updated_at', 'address',
-            'photo', 'password', 'confirm_password',
+            'id', 'identifier', 'username', 'email', 'sex', 'birth_date', 'first_name',
+            'last_name', 'phone_number', 'created_at', 'updated_at', 'address',
+            'photo', 'password', 'confirm_password', 'is_staff', 'is_superuser', 'is_active',
+            'groups', 'user_permissions',
         ]
         extra_kwargs = {
+            'id': {'read_only': True},
+            'identifier': {'read_only': True},
             'created_at': {'read_only': True},
             'updated_at': {'read_only': True},
+            'is_staff': {'read_only': True},
+            'is_superuser': {'read_only': True},
+            'is_active': {'read_only': True},
+            'groups': {'read_only': True},
+            'user_permissions': {'read_only': True},
         }
-    
+
     def validate(self, data):
         password = data.get('password')
         confirm_password = data.pop('confirm_password', None)
 
-        if password and confirm_password:
+        if password:
+            if not confirm_password:
+                raise serializers.ValidationError({"confirm_password": "This field is required when setting a password."})
             if password != confirm_password:
                 raise serializers.ValidationError({"password": "Passwords must match."})
         return data
@@ -39,12 +49,6 @@ class UserSerializer(serializers.ModelSerializer):
         if password:
             instance.set_password(password)
         return super().update(instance, validated_data)
-
-    def to_representation(self, instance):
-        """Modify the representation of the user instance."""
-        representation = super().to_representation(instance)
-        # representation.pop('password', None)  # Remove the password from the representation
-        return representation
 
 
 class UserContributorSerializer(serializers.ModelSerializer):
