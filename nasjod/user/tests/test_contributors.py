@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime, timezone
 from django.urls import reverse
 from rest_framework import status
 from user.models import UserContributor
@@ -7,7 +8,7 @@ from user.models import UserContributor
 @pytest.mark.django_db
 def test_get_contributors_returns_exact_keys(api_client):
     """Test that GET returns 200 with exactly {name, masjids, contribution_date} keys and no email string in response."""
-    contributor = UserContributor.objects.create(
+    UserContributor.objects.create(
         name="Ali",
         email="ali@example.com",
         masjids="Masjid A",
@@ -141,7 +142,7 @@ def test_put_patch_delete_return_405(api_client):
 
 @pytest.mark.django_db
 def test_get_contributors_ordered_newest_first(api_client):
-    """Test that GET results are ordered newest first."""
+    """Test that GET results are ordered newest first by contribution_date."""
     contributor1 = UserContributor.objects.create(
         name="Ali",
         email="ali@example.com",
@@ -155,10 +156,17 @@ def test_get_contributors_ordered_newest_first(api_client):
         accept_to_display=True
     )
 
+    # Set explicit, clearly different dates: Ali is newest, Bob is oldest
+    UserContributor.objects.filter(pk=contributor1.pk).update(
+        contribution_date=datetime(2026, 12, 10, tzinfo=timezone.utc)
+    )
+    UserContributor.objects.filter(pk=contributor2.pk).update(
+        contribution_date=datetime(2026, 12, 1, tzinfo=timezone.utc)
+    )
+
     response = api_client.get(reverse('user-contributors'))
 
     assert response.status_code == status.HTTP_200_OK
     assert len(response.data['results']) == 2
-    # Verify ordered by newest first (Bob created second, so should be first in response)
-    assert response.data['results'][0]['name'] == "Bob"
-    assert response.data['results'][1]['name'] == "Ali"
+    # Verify ordered by newest first (Ali has newer date, should be first)
+    assert [r['name'] for r in response.data['results']] == ['Ali', 'Bob']
