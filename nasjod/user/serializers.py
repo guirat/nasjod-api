@@ -51,7 +51,12 @@ class UserContributorSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = UserContributor
-        fields = '__all__'
+        fields = ['name', 'email', 'masjids', 'contribution_date', 'accept_to_display']
+        extra_kwargs = {
+            'email': {'write_only': True},
+            'accept_to_display': {'write_only': True},
+            'contribution_date': {'read_only': True},
+        }
 
     def create(self, validated_data):
         # Check if a UserContributor with the same name and email already exists
