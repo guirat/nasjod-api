@@ -1,7 +1,7 @@
 from django.shortcuts import render
 
-from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from rest_framework import viewsets, mixins
+from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny
 from .models import User, UserContributor
 from .serializers import UserContributorSerializer, UserSerializer
 from authentification.authentication import AppTokenAuthentication
@@ -23,10 +23,10 @@ class UserViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
 
-class UserContributorViewset(viewsets.ModelViewSet):
+class UserContributorViewset(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
     queryset = UserContributor.objects.all()
     serializer_class = UserContributorSerializer
+    permission_classes = [AllowAny]
 
     def get_queryset(self):
-        # Filter the queryset to include only instances where `accept_to_display` is True
-        return super().get_queryset().filter(accept_to_display=True)
+        return super().get_queryset().filter(accept_to_display=True).order_by('-contribution_date')
