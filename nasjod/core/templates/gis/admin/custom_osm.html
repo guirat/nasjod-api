@@ -1,0 +1,11 @@
+{% extends "gis/openlayers-osm.html" %}
+
+{% block base_layer %}
+var base_layer = new ol.layer.Tile({
+    source: new ol.source.XYZ({
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        attributions: 'Powered by <a href="https://www.esri.com">Esri</a> | Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community',
+        maxZoom: 16
+    })
+});
+{% endblock %}

@@ -3,6 +3,8 @@ from django.db import models, transaction
 from django.contrib import admin, messages
 from django.contrib.gis import admin as geoadmin
 from core.admin import export_to_csv
+from core.models import Address
+from core.admin_widgets import AdminMapWidget
 from .models import Masjid, SuggestionMasjidModification
 from prayertime.models import IqamaTime, JumuahPrayerTime, PrayerTime
 
@@ -64,6 +66,7 @@ class MasjidAdminForm(forms.ModelForm):
 
 class MasjidAdmin(geoadmin.GISModelAdmin):
     form = MasjidAdminForm
+    gis_widget = AdminMapWidget
     list_display = [
         "uuid",
         "name",
@@ -143,21 +146,55 @@ class SuggestionMasjidModificationAdmin(admin.ModelAdmin):
                     'telephone': suggestion.telephone,
                     'size': suggestion.size,
                     'cover': suggestion.cover,
-                    'parking': suggestion.parking,
-                    'disabled_access': suggestion.disabled_access,
-                    'ablution_room': suggestion.ablution_room,
-                    'woman_space': suggestion.woman_space,
-                    'adult_courses': suggestion.adult_courses,
-                    'children_courses': suggestion.children_courses,
-                    'salat_al_eid': suggestion.salat_al_eid,
-                    'salat_al_janaza': suggestion.salat_al_janaza,
-                    'iftar_ramadhan': suggestion.iftar_ramadhan,
-                    'itikef': suggestion.itikef,
                 }
-                # Only update fields that are not empty
+                # Only update non-empty scalar fields
                 for field, value in masjid_fields.items():
-                    if value not in [None, '', False]:
+                    if value not in [None, '']:
                         setattr(masjid, field, value)
+                # Apply boolean service values including explicit false
+                service_fields = [
+                    'parking',
+                    'disabled_access',
+                    'ablution_room',
+                    'woman_space',
+                    'adult_courses',
+                    'children_courses',
+                    'salat_al_eid',
+                    'salat_al_janaza',
+                    'iftar_ramadhan',
+                    'itikef',
+                ]
+                for field in service_fields:
+                    setattr(masjid, field, getattr(suggestion, field))
+
+                if suggestion.address:
+                    suggested_address = suggestion.address
+                    address = masjid.address
+                    if address is None:
+                        address = Address(
+                            country=suggested_address.country,
+                            state=suggested_address.state,
+                            city=suggested_address.city,
+                            district=suggested_address.district,
+                            street=suggested_address.street,
+                            zip_code=suggested_address.zip_code,
+                            additional_info=suggested_address.additional_info,
+                            route_km_marker=suggested_address.route_km_marker,
+                            coordinates=suggested_address.coordinates,
+                        )
+                        masjid.address = address
+                    else:
+                        address.country = suggested_address.country
+                        address.state = suggested_address.state
+                        address.city = suggested_address.city
+                        address.district = suggested_address.district
+                        address.street = suggested_address.street
+                        address.zip_code = suggested_address.zip_code
+                        address.additional_info = suggested_address.additional_info
+                        address.route_km_marker = suggested_address.route_km_marker
+                        if suggested_address.coordinates is not None:
+                            address.coordinates = suggested_address.coordinates
+                    address.save()
                 masjid.save()
 
                 # Update IqamaTime

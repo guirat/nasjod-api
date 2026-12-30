@@ -1,5 +1,6 @@
 import json
 from django.core.management.base import BaseCommand
+from django.db import connection
 from core.models import Address  # Import your Address model
 import os
 
@@ -50,5 +51,14 @@ class Command(BaseCommand):
                         }
                     )
                     created_count += 1
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT setval("
+                "pg_get_serial_sequence('core_address', 'id'), "
+                "GREATEST(COALESCE((SELECT MAX(id) FROM core_address), 1), 1), "
+                "(SELECT COUNT(*) > 0 FROM core_address)"
+                ")"
+            )
 
         self.stdout.write(self.style.SUCCESS(f"{created_count} addresses populated successfully."))

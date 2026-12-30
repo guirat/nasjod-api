@@ -7,6 +7,7 @@ from django.http import HttpResponse
 from prayertime.models import EidPrayerTime, PrayerTime
 
 from .models import Address
+from .admin_widgets import AdminMapWidget
 from masjid.models import Masjid
 
 class AddressAdminForm(forms.ModelForm):
@@ -28,6 +29,7 @@ class AddressAdminForm(forms.ModelForm):
 
 class AddressAdmin(admin.GISModelAdmin):
     form = AddressAdminForm
+    gis_widget = AdminMapWidget
     list_display = ('city', 'state', 'street', 'coordinates', 'linked_masjid', 'linked_prayer_time', 'country')
     search_fields = ('city', 'state', 'country')
     actions = ['export_to_csv']
